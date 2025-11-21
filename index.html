@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>슈퍼 친구 밸런스 게임</title>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #1e293b; /* Dark Slate */
+            color: white;
+            overflow-x: hidden;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+        }
+        .vs-badge {
+            text-shadow: 3px 3px 0px #000;
+            box-shadow: 0 0 20px rgba(255, 255, 0, 0.5);
+        }
+        .text-outline {
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        /* Animations */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Icons ---
+        const IconDiamond = () => <i data-lucide="gem" className="w-20 h-20 text-cyan-300 drop-shadow-lg"></i>;
+        const IconBrain = () => <i data-lucide="brain" className="w-20 h-20 text-pink-300 drop-shadow-lg"></i>;
+        const IconSparkles = () => <i data-lucide="sparkles" className="w-5 h-5"></i>;
+        const IconGamepad = () => <i data-lucide="gamepad-2" className="w-6 h-6"></i>;
+        const IconLoader = () => <i data-lucide="loader-2" className="w-6 h-6 animate-spin"></i>;
+        const IconRefresh = () => <i data-lucide="rotate-cw" className="w-5 h-5"></i>;
+
+        // --- Pre-defined Questions Data ---
+        const QUESTION_DB = [
+            {
+                leftTitle: "재벌 3세 친구",
+                leftDesc: "매일 떡볶이 사줌\n최신폰 선물 (숙제 도움 X)",
+                rightTitle: "천재 친구",
+                rightDesc: "숙제/수행평가 다 해줌\n돈은 없음 (내가 사줘야 함)"
+            },
+            {
+                leftTitle: "나만 바라보는 바보",
+                leftDesc: "말이 잘 안 통함\n나랑만 놀아줌",
+                rightTitle: "나한테 관심없는 인기짱",
+                rightDesc: "운동/공부 다 잘함\n나랑 잘 안 놀아줌",
+            }
+        ];
+
+        // --- Components ---
+        
+        const GameCard = ({ title, desc, colorClass, icon: Icon, count, onClick, shortcutKey, isSelected }) => (
+            <div 
+                onClick={onClick}
+                className={`
+                    relative flex-1 m-2 p-6 rounded-3xl cursor-pointer transition-all duration-300 
+                    flex flex-col items-center justify-center text-center card-shadow h-96
+                    ${colorClass}
+                    ${isSelected ? 'ring-8 ring-yellow-400 scale-105 z-10' : 'hover:scale-105 hover:brightness-110'}
+                `}
+            >
+                <div className="absolute top-4 left-4 bg-black/20 px-3 py-1 rounded-full text-sm font-bold flex items-center gap-1">
+                    <span className="w-6 h-6 bg-white/20 rounded-full flex items-center justify-center border border-white/50">{shortcutKey}</span>
+                    <span>Key</span>
+                </div>
+
+                <div className="mb-6 animate-float">
+                    <Icon />
+                </div>
+                
+                <h2 className="text-4xl font-jua mb-4 text-outline">{title}</h2>
+                
+                <div className="bg-black/20 p-4 rounded-xl w-full backdrop-blur-sm">
+                    <p className="text-lg font-medium leading-relaxed break-keep opacity-90">
+                        {desc.split('\n').map((line, i) => <span key={i} className="block">{line}</span>)}
+                    </p>
+                </div>
+
+                <div className="mt-8 text-6xl font-black font-jua opacity-80 drop-shadow-lg">
+                    {count}
+                </div>
+                
+                {/* Visible Button */}
+                <button className="mt-6 bg-white text-black font-jua text-xl px-8 py-3 rounded-full shadow-lg hover:bg-yellow-300 transition-colors transform active:scale-95">
+                    선택하기
+                </button>
+            </div>
+        );
+
+        const App = () => {
+            const [counts, setCounts] = useState({ left: 0, right: 0 });
+            const [selectedSide, setSelectedSide] = useState(null);
+            const [currentQIndex, setCurrentQIndex] = useState(0);
+            const [round, setRound] = useState(1);
+            
+            const question = QUESTION_DB[currentQIndex];
+
+            useEffect(() => {
+                lucide.createIcons();
+                
+                // Keyboard Event Listener
+                const handleKeyDown = (e) => {
+                    if (e.key === '1') handleVote('left');
+                    if (e.key === '2') handleVote('right');
+                };
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, []);
+
+            const handleVote = (side) => {
+                setSelectedSide(side);
+                setCounts(prev => ({
+                    ...prev,
+                    [side]: prev[side] + 1
+                }));
+                
+                // Optional: Reset selection after effect
+                setTimeout(() => setSelectedSide(null), 1500);
+            };
+
+            const handleNextRound = () => {
+                let nextIndex;
+                do {
+                    nextIndex = Math.floor(Math.random() * QUESTION_DB.length);
+                } while (nextIndex === currentQIndex && QUESTION_DB.length > 1);
+
+                setCurrentQIndex(nextIndex);
+                setCounts({ left: 0, right: 0 }); // Reset counts for new round
+                setSelectedSide(null);
+                setRound(prev => prev + 1);
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-slate-900 relative">
+                    
+                    {/* Header */}
+                    <header className="absolute top-8 w-full text-center">
+                        <h1 className="text-3xl md:text-5xl font-jua text-white drop-shadow-[0_4px_0_rgba(0,0,0,0.5)] flex items-center justify-center gap-3">
+                            <IconGamepad /> 슈퍼 친구 밸런스 게임 <IconGamepad />
+                        </h1>
+                        <p className="text-slate-400 mt-2 font-medium">키보드 [1], [2] 또는 아래 버튼을 눌러보세요!</p>
+                    </header>
+
+                    {/* Main Game Area */}
+                    <div className="w-full max-w-6xl flex flex-col md:flex-row items-center justify-center gap-4 md:gap-8 mt-16 relative animate-pop" key={currentQIndex}>
+                        
+                        {/* Left Card (Blue) */}
+                        <GameCard 
+                            title={question.leftTitle}
+                            desc={question.leftDesc}
+                            colorClass="bg-gradient-to-br from-blue-500 to-blue-700"
+                            icon={IconDiamond}
+                            count={counts.left}
+                            shortcutKey="1"
+                            onClick={() => handleVote('left')}
+                            isSelected={selectedSide === 'left'}
+                        />
+
+                        {/* VS Badge */}
+                        <div className="absolute z-20 md:static">
+                            <div className="font-black italic text-6xl md:text-8xl text-yellow-400 vs-badge transform -rotate-12">
+                                VS
+                            </div>
+                        </div>
+
+                        {/* Right Card (Red) */}
+                        <GameCard 
+                            title={question.rightTitle}
+                            desc={question.rightDesc}
+                            colorClass="bg-gradient-to-br from-red-500 to-red-700"
+                            icon={IconBrain}
+                            count={counts.right}
+                            shortcutKey="2"
+                            onClick={() => handleVote('right')}
+                            isSelected={selectedSide === 'right'}
+                        />
+
+                    </div>
+
+                    {/* Control Bar */}
+                    <div className="mt-12 flex gap-4">
+                        <button 
+                            onClick={handleNextRound}
+                            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-6 py-3 rounded-full font-bold transition-all hover:shadow-lg hover:-translate-y-1"
+                        >
+                            <IconRefresh className="text-yellow-400" />
+                            <span>다음 주제 (랜덤)</span>
+                        </button>
+                    </div>
+
+                    {/* Round Indicator */}
+                    <div className="absolute top-24 bg-slate-800/80 px-6 py-2 rounded-full text-slate-300 font-jua text-xl border border-slate-700">
+                        Round {round}
+                    </div>
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
